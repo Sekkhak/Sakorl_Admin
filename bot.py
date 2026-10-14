@@ -24,6 +24,10 @@ from handlers.commands import (
 from handlers.drafts import handle_incoming_message
 from handlers.callbacks import handle_callback_query
 
+import os
+import threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
+
 # Configure structured logging
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -33,6 +37,45 @@ logging.basicConfig(
     ],
 )
 logger = logging.getLogger("PostPublisherBot")
+
+
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    """Minimal HTTP handler to satisfy Render's port binding health checks."""
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"OK")
+
+    def do_HEAD(self):
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, format, *args):
+        # Suppress routine HTTP access logs
+        return
+
+
+def start_health_check_server() -> None:
+    """
+    Start a lightweight HTTP server if the PORT environment variable is present.
+    Cloud platforms like Render (Web Service) require the service to bind to $PORT
+    to pass port scanning and keep the deployment live.
+    """
+    port_str = os.getenv("PORT")
+    if not port_str:
+        return
+
+    try:
+        port = int(port_str)
+        server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        logger.info("Health check server listening on 0.0.0.0:%d (Render Web Service mode)", port)
+    except Exception as e:
+        logger.warning("Could not start health check server on port %s: %s", port_str, e)
+
 
 
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -102,6 +145,9 @@ def main() -> None:
     """Main execution entry point."""
     logger.info("Initializing Telegram Post Publisher Bot...")
     config = load_config()
+
+    # Start health check server if PORT environment variable is present (for Render/Railway/Cloud)
+    start_health_check_server()
 
     if not config.bot_token:
         logger.error(
