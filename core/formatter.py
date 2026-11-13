@@ -83,7 +83,8 @@ def format_admin_preview_header(
     target_id: str,
     has_buttons: bool,
     footer_enabled: bool,
-    warning: Optional[str] = None
+    warning: Optional[str] = None,
+    topic_display: Optional[str] = None
 ) -> str:
     """Generate a clean metadata summary for the staging control panel."""
     type_icons = {
@@ -101,9 +102,15 @@ def format_admin_preview_header(
         f"<b>🛠️ Post Staging Area</b>",
         f"• <b>Type:</b> {icon}",
         f"• <b>Target:</b> <code>{html.escape(target_name)}</code> ({html.escape(target_id)})",
+    ]
+
+    if topic_display:
+        lines.append(f"• <b>Topic:</b> {topic_display}")
+
+    lines.extend([
         f"• <b>Buttons:</b> {'✅ Attached' if has_buttons else '❌ None'}",
         f"• <b>Footer:</b> {'✅ Enabled' if footer_enabled else '❌ Disabled'}",
-    ]
+    ])
 
     if warning:
         lines.append(f"\n⚠️ <b>Warning:</b> {html.escape(warning)}")

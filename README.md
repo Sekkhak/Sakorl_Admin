@@ -11,8 +11,9 @@ A production-ready Telegram utility bot designed to serve as an intermediary pub
 - ✨ **Rich Text Formatting (FR-2.2):** Preserves native HTML and Telegram formatting (bold, italic, spoiler, inline code, preformatted blocks, hyperlinks).
 - 🔘 **Flexible Inline Button Builder (FR-2.3):** Easy-to-use structured syntax (`Text | URL`), supporting both single buttons and multi-column buttons (`&&` separator).
 - 📑 **Global Layout & Footer Template (FR-2.4):** Optional configurable footer or branding signature that can be automatically appended or toggled on/off per post.
-- 👁️ **Live Staging Preview (FR-3.1 & FR-3.2):** Real-time WYSIWYG preview in the admin's private chat showing exact post layout and inline buttons alongside an interactive control panel (`🚀 Publish Now`, `🔘 Set Buttons`, `📝 Edit Content`, `🏷️ Toggle Footer`, `❌ Discard Draft`).
+- 👁️ **Live Staging Preview (FR-3.1 & FR-3.2):** Real-time WYSIWYG preview in the admin's private chat showing exact post layout and inline buttons alongside an interactive control panel (`🚀 Publish Now`, `🔘 Set Buttons`, `📝 Edit Content`, `💬 Select Topic`, `🏷️ Toggle Footer`, `❌ Discard Draft`).
 - 🚀 **Target Chat Routing & Direct Permalinks (FR-4.1 & FR-4.2):** Dispatches posts to configured target groups/channels and provides an instant confirmation message with a direct link to the published post.
+- 📢 **Telegram Forum Topics & Broadcast (FR-4.3):** Full support for forum supergroups with topics! Route posts to specific topics or **broadcast simultaneously across ALL topics** with automatic rate-limit pacing and topic auto-discovery.
 - 👥 **Multi-Admin Isolation:** State management supports multiple administrators concurrently drafting posts without conflicting.
 - 🛡️ **Rate-Limiting & High Availability (FR-5.1 & FR-5.2):** Built with `AIORateLimiter` conforming to Telegram API limits (30 msgs/s global, 20 msgs/min per group) and automatic retry backoff.
 
@@ -55,6 +56,8 @@ cp .env.example .env
 | `ADMIN_IDS` | **Yes** | Comma-separated Telegram User IDs of authorized admins | `123456789,987654321` |
 | `TARGET_CHAT_ID` | **Yes** | Destination group/channel ID (`-100...` or `@channelname`) | `-1001234567890` |
 | `TARGET_CHATS` | No | Optional multiple named destinations | `Main:-1001234567890,News:-1009876543210` |
+| `TARGET_TOPICS` | No | Preconfigured forum topic definitions (`Name:ID` or IDs) | `General:1,Announcements:42,Chat:88` |
+| `DEFAULT_TOPIC_ID` | No | Optional default topic ID preselected on new drafts | `1` |
 | `DEFAULT_FOOTER` | No | Global template/footer appended to posts (HTML supported) | `\n\n📢 <i>Follow @MyChannel for updates!</i>` |
 | `APPEND_FOOTER_BY_DEFAULT` | No | Whether the footer is enabled by default (`true`/`false`) | `true` |
 
@@ -179,17 +182,29 @@ Download Now | https://example.com/download && Join Discussion | https://t.me/co
 
 ---
 
-### 4. Bot Commands Reference
+### 4. Telegram Forum Topics & Broadcasting
+
+The bot provides first-class support for forum supergroups with topics:
+
+- **Broadcasting to ALL Topics:** In the staging control panel, click **`💬 Topic`** and select **`📢 Broadcast to ALL Topics`**. The bot automatically iterates through all known topics and publishes the post with safety delays to honor Telegram's rate limits.
+- **Auto-Discovery:** Whenever topics are created or messages are sent inside topics in the group, the bot automatically detects and registers their topic IDs and names.
+- **Manual Management:** Use `/topics add <thread_id> [name]` or `/topics remove <thread_id>` to manage topics manually.
+- **Direct Permalinks:** Published messages in topics generate deep links directly opening that specific topic (`https://t.me/c/<chat_id>/<topic_id>/<message_id>`).
+
+---
+
+### 5. Bot Commands Reference
 
 | Command | Description |
 | :--- | :--- |
 | `/start` | Welcome message, admin verification, and instructions |
 | `/newpost` | Resets current staging and prepares for a new post |
 | `/preview` | Re-sends the active draft preview and control panel |
+| `/topics` | List, add, remove, or clear tracked forum topics |
 | `/clearbuttons` | Removes all inline buttons from the active draft |
 | `/cancel` | Discards the active draft |
-| `/id` or `/chatid` | Displays sender's User ID and current chat ID |
-| `/help` | Detailed syntax and formatting guide |
+| `/id` or `/chatid` | Displays User ID, group ID, and Topic ID (if in a topic) |
+| `/help` | Detailed syntax, topic guide, and formatting options |
 
 ---
 

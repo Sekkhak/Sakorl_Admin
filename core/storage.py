@@ -18,6 +18,9 @@ class PostDraft(BaseModel):
     buttons: List[List[Dict[str, str]]] = Field(default_factory=list)
     target_chat_name: str = "Default"
     target_chat_id: str = ""
+    target_topic_id: Optional[int] = None
+    target_topic_name: Optional[str] = None
+    send_to_all_topics: bool = False
     include_footer: bool = True
     preview_message_id: Optional[int] = None
     control_message_id: Optional[int] = None

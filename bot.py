@@ -12,6 +12,7 @@ from telegram.ext import (
     filters,
 )
 from config import load_config, BotConfig
+from core.topics import topic_manager
 from handlers.commands import (
     start_command,
     help_command,
@@ -20,9 +21,11 @@ from handlers.commands import (
     preview_command,
     cancel_command,
     clearbuttons_command,
+    topics_command,
 )
 from handlers.drafts import handle_incoming_message
 from handlers.callbacks import handle_callback_query
+from handlers.topics import handle_group_topic_discovery
 
 import os
 import threading
@@ -77,7 +80,6 @@ def start_health_check_server() -> None:
         logger.warning("Could not start health check server on port %s: %s", port_str, e)
 
 
-
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Log errors caused by updates and handle network interruptions."""
     logger.error("Exception while handling an update: %s", context.error, exc_info=context.error)
@@ -114,11 +116,21 @@ def create_bot_application(config: BotConfig) -> Application:
     # Store config in bot_data for easy access across handlers
     app.bot_data["config"] = config
 
+    # Seed preconfigured topics if provided
+    if config.target_topics:
+        target_chat = config.target_chat_id or (
+            next(iter(config.target_chats.values())) if config.target_chats else None
+        )
+        if target_chat:
+            topic_manager.seed_from_config(target_chat, config.target_topics)
+            logger.info("Seeded %d preconfigured topic(s) for chat %s", len(config.target_topics), target_chat)
+
     # Register Command Handlers
     app.add_handler(CommandHandler("start", start_command))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("id", id_command))
     app.add_handler(CommandHandler("chatid", id_command))
+    app.add_handler(CommandHandler("topics", topics_command))
     app.add_handler(CommandHandler("newpost", newpost_command))
     app.add_handler(CommandHandler("preview", preview_command))
     app.add_handler(CommandHandler("cancel", cancel_command))
@@ -126,6 +138,14 @@ def create_bot_application(config: BotConfig) -> Application:
 
     # Register Staging Action Callbacks
     app.add_handler(CallbackQueryHandler(handle_callback_query))
+
+    # Register Topic Auto-Discovery Handler (Monitors group messages & forum events)
+    app.add_handler(
+        MessageHandler(
+            filters.ChatType.GROUPS,
+            handle_group_topic_discovery
+        )
+    )
 
     # Register Draft Message Handler (Private chat only, ignores commands)
     app.add_handler(

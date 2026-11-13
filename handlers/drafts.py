@@ -1,3 +1,4 @@
+import html
 import logging
 from telegram import Update
 from telegram.ext import ContextTypes
@@ -6,6 +7,7 @@ from core.storage import storage, PostDraft
 from core.buttons import parse_inline_buttons
 from core.formatter import extract_content_and_buttons
 from core.staging_ui import send_draft_staging
+from core.topics import topic_manager
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +18,8 @@ async def handle_incoming_message(update: Update, context: ContextTypes.DEFAULT_
     Handles:
       1. Button syntax submission (if in waiting_buttons state).
       2. Content replacement (if in waiting_content state).
-      3. New draft staging (standard mode).
+      3. Manual topic ID entry (if in waiting_topic state).
+      4. New draft staging (standard mode).
     """
     message = update.effective_message
     user = update.effective_user
@@ -90,7 +93,39 @@ async def handle_incoming_message(update: Update, context: ContextTypes.DEFAULT_
         return
 
     # -------------------------------------------------------------
-    # Case 3: Creating a fresh draft or staging a new message
+    # Case 3: Admin is entering a manual topic ID / name
+    # -------------------------------------------------------------
+    if current_state == "waiting_topic" and existing_draft:
+        raw_text = (message.text or "").strip()
+        parts = raw_text.split(None, 1)
+        if not parts or not parts[0].isdigit():
+            await message.reply_text(
+                "❌ Please send a valid numeric topic ID (e.g. <code>42</code> or <code>42 Announcements</code>).\n"
+                "You can also use /cancel to return to the preview.",
+                parse_mode="HTML"
+            )
+            return
+
+        tid = int(parts[0])
+        tname = parts[1].strip() if len(parts) > 1 else (
+            "General" if tid == 1 else f"Topic #{tid}"
+        )
+        topic_manager.record_topic(existing_draft.target_chat_id, tid, name=tname)
+        existing_draft.target_topic_id = tid
+        existing_draft.target_topic_name = tname
+        existing_draft.send_to_all_topics = False
+        existing_draft.state = "staging"
+        storage.save_draft(existing_draft)
+
+        await message.reply_text(
+            f"✅ Topic set to <b>{html.escape(tname)}</b> (ID: <code>{tid}</code>)!",
+            parse_mode="HTML"
+        )
+        await send_draft_staging(context.bot, chat.id, existing_draft, config)
+        return
+
+    # -------------------------------------------------------------
+    # Case 4: Creating a fresh draft or staging a new message
     # -------------------------------------------------------------
     msg_type, file_id, raw_html = extract_message_payload(message)
     if not msg_type:
@@ -123,6 +158,12 @@ async def handle_incoming_message(update: Update, context: ContextTypes.DEFAULT_
         target_name = next(iter(config.target_chats))
         target_id = config.target_chats[target_name]
 
+    # Determine default topic if configured
+    default_tid = config.default_topic_id
+    default_tname = None
+    if default_tid is not None:
+        default_tname = config.target_topics.get(default_tid, f"Topic #{default_tid}")
+
     # Clean up previous draft messages if overwriting
     if existing_draft:
         if existing_draft.preview_message_id:
@@ -146,6 +187,9 @@ async def handle_incoming_message(update: Update, context: ContextTypes.DEFAULT_
         buttons=button_rows,
         target_chat_name=target_name,
         target_chat_id=target_id,
+        target_topic_id=default_tid,
+        target_topic_name=default_tname,
+        send_to_all_topics=False,
         include_footer=config.append_footer_by_default,
         state="staging"
     )

@@ -19,6 +19,8 @@ class BotConfig(BaseModel):
     target_chats: Dict[str, str] = Field(default_factory=dict)
     default_footer: str = ""
     append_footer_by_default: bool = False
+    target_topics: Dict[int, str] = Field(default_factory=dict)
+    default_topic_id: Optional[int] = None
 
     def is_admin(self, user_id: int) -> bool:
         """Check if a given user ID is in the admin whitelist."""
@@ -65,6 +67,47 @@ def parse_target_chats(raw_targets: str, default_chat_id: Optional[str] = None) 
     return targets
 
 
+def parse_target_topics(raw_topics: str) -> Dict[int, str]:
+    """
+    Parse preconfigured forum topic definitions from environment.
+    Supports flexible syntax:
+      - "General:1, Announcements:42, Updates:88" (Name:ID)
+      - "1:General, 42:Announcements, 88:Updates" (ID:Name)
+      - "1, 42, 88" (IDs only)
+    """
+    topics: Dict[int, str] = {}
+    if not raw_topics:
+        return topics
+
+    for item in raw_topics.replace(";", ",").split(","):
+        cleaned = item.strip()
+        if not cleaned:
+            continue
+
+        if ":" in cleaned:
+            part_a, part_b = cleaned.split(":", 1)
+            part_a, part_b = part_a.strip(), part_b.strip()
+
+            # Check if part_b is numeric (Name:ID format)
+            if part_b.isdigit():
+                topics[int(part_b)] = part_a
+            # Check if part_a is numeric (ID:Name format)
+            elif part_a.isdigit():
+                topics[int(part_a)] = part_b
+            else:
+                try:
+                    tid = int(part_b)
+                    topics[tid] = part_a
+                except ValueError:
+                    pass
+        elif cleaned.isdigit():
+            tid = int(cleaned)
+            name = "General" if tid == 1 else f"Topic #{tid}"
+            topics[tid] = name
+
+    return topics
+
+
 def load_config() -> BotConfig:
     """Load and validate bot configuration from environment variables."""
     bot_token = os.getenv("BOT_TOKEN", "").strip()
@@ -83,6 +126,12 @@ def load_config() -> BotConfig:
     default_footer = os.getenv("DEFAULT_FOOTER", "")
     append_footer_by_default = os.getenv("APPEND_FOOTER_BY_DEFAULT", "false").lower() in ("true", "1", "yes")
 
+    raw_target_topics = os.getenv("TARGET_TOPICS", "")
+    target_topics = parse_target_topics(raw_target_topics)
+
+    raw_default_topic_id = os.getenv("DEFAULT_TOPIC_ID", "").strip()
+    default_topic_id = int(raw_default_topic_id) if raw_default_topic_id.isdigit() else None
+
     return BotConfig(
         bot_token=bot_token,
         admin_ids=admin_ids,
@@ -90,4 +139,6 @@ def load_config() -> BotConfig:
         target_chats=target_chats,
         default_footer=default_footer,
         append_footer_by_default=append_footer_by_default,
+        target_topics=target_topics,
+        default_topic_id=default_topic_id,
     )
