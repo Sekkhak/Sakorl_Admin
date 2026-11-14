@@ -84,3 +84,29 @@ def test_topic_manager_seed_from_config(tmp_path):
     assert topics[0].name == "General"
     assert topics[1].name == "Dev"
 
+
+def test_topic_manager_mongodb(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+
+    mock_col = MagicMock()
+    mock_col.find.return_value = [
+        {"_id": "-100777:5", "chat_id": "-100777", "thread_id": 5, "name": "From Mongo", "is_closed": False}
+    ]
+
+    mock_client = MagicMock()
+    mock_client.__getitem__.return_value.__getitem__.return_value = mock_col
+
+    monkeypatch.setattr("pymongo.MongoClient", lambda *a, **kw: mock_client)
+
+    mgr = TopicManager(persistence_file=str(tmp_path / "topics.json"), mongodb_uri="mongodb://fake:27017")
+    topics = mgr.get_topics("-100777")
+    assert len(topics) == 1
+    assert topics[0].name == "From Mongo"
+
+    mgr.record_topic("-100777", 6, "New Topic")
+    assert mock_col.replace_one.called
+
+    mgr.delete_topic("-100777", 6)
+    assert mock_col.delete_one.called
+
+

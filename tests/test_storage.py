@@ -61,3 +61,37 @@ def test_draft_storage_isolation():
         storage.clear_draft(admin1_id)
         assert storage.get_draft(admin1_id) is None
         assert storage.get_draft(admin2_id) is not None
+
+
+def test_draft_storage_mongodb(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+
+    mock_col = MagicMock()
+    mock_col.find.return_value = [
+        {"_id": 12345, "user_id": 12345, "chat_id": 12345, "message_type": "text", "content_html": "Stored in Mongo"}
+    ]
+
+    mock_client = MagicMock()
+    mock_client.__getitem__.return_value.__getitem__.return_value = mock_col
+
+    monkeypatch.setattr("pymongo.MongoClient", lambda *a, **kw: mock_client)
+
+    json_path = str(tmp_path / "drafts.json")
+    storage = DraftStorage(persistence_file=json_path, mongodb_uri="mongodb://fake:27017")
+
+    assert storage.get_draft(12345) is not None
+    assert storage.get_draft(12345).content_html == "Stored in Mongo"
+
+    draft = PostDraft(
+        user_id=67890,
+        chat_id=67890,
+        content_html="New Draft Mongo"
+    )
+    storage.save_draft(draft)
+    assert mock_col.replace_one.called
+    assert mock_col.replace_one.call_args[0][0] == {"_id": 67890}
+
+    storage.clear_draft(67890)
+    assert mock_col.delete_one.called
+    assert mock_col.delete_one.call_args[0][0] == {"_id": 67890}
+

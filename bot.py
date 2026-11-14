@@ -12,6 +12,7 @@ from telegram.ext import (
     filters,
 )
 from config import load_config, BotConfig
+from core.storage import storage
 from core.topics import topic_manager
 from handlers.commands import (
     start_command,
@@ -115,6 +116,11 @@ def create_bot_application(config: BotConfig) -> Application:
 
     # Store config in bot_data for easy access across handlers
     app.bot_data["config"] = config
+
+    # Initialize MongoDB persistent storage if configured
+    if config.mongodb_uri:
+        storage.init_mongodb(config.mongodb_uri, db_name=config.mongodb_db_name)
+        topic_manager.init_mongodb(config.mongodb_uri, db_name=config.mongodb_db_name)
 
     # Seed preconfigured topics if provided
     if config.target_topics:

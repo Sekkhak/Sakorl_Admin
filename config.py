@@ -21,6 +21,8 @@ class BotConfig(BaseModel):
     append_footer_by_default: bool = False
     target_topics: Dict[int, str] = Field(default_factory=dict)
     default_topic_id: Optional[int] = None
+    mongodb_uri: Optional[str] = None
+    mongodb_db_name: str = "sakorl"
 
     def is_admin(self, user_id: int) -> bool:
         """Check if a given user ID is in the admin whitelist."""
@@ -132,6 +134,9 @@ def load_config() -> BotConfig:
     raw_default_topic_id = os.getenv("DEFAULT_TOPIC_ID", "").strip()
     default_topic_id = int(raw_default_topic_id) if raw_default_topic_id.isdigit() else None
 
+    mongodb_uri = os.getenv("MONGODB_URI", "").strip() or None
+    mongodb_db_name = os.getenv("MONGODB_DB_NAME", "sakorl").strip() or "sakorl"
+
     return BotConfig(
         bot_token=bot_token,
         admin_ids=admin_ids,
@@ -141,4 +146,6 @@ def load_config() -> BotConfig:
         append_footer_by_default=append_footer_by_default,
         target_topics=target_topics,
         default_topic_id=default_topic_id,
+        mongodb_uri=mongodb_uri,
+        mongodb_db_name=mongodb_db_name,
     )
